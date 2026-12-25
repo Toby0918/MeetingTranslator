@@ -22,9 +22,9 @@ second-epoch checkpoint to CTranslate2 int8. TED transcripts were not used for
 this fine-tuning. See `training/README.md`, `docs/mt-training-v1.1.json`, and
 `licenses/Marian-MODIFICATIONS.txt`. The Apache 2.0 license is included.
 
-For historical compatibility, source code can still load an existing Argos
+The v1.2 public Windows executable uses the generic Argos
 `translate-en_zh-1_9` model. Its original README and CC BY 4.0 license are retained
-in `licenses/`. Those Argos weights are not included in the v1.1 Windows ZIP.
+in `licenses/`. The v1.1 Marian weights are excluded from the public v1.2 build.\nPDF import uses pypdf under its bundled BSD license.
 
 PyInstaller's license includes an exception allowing distribution of applications built
 with its bootloader. Its license and exception are included in the collected notices.

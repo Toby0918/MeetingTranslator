@@ -30,7 +30,7 @@ def resolve_model_root(executable=None, frozen=None, project_root=None):
     if frozen and executable is None and hasattr(sys, '_MEIPASS'):
         return Path(sys._MEIPASS) / 'models'
     if frozen:
-        return Path(executable or sys.executable).resolve().parent / 'models'
+        return Path(executable or sys.executable).absolute().parent / 'models'
     root = Path(project_root or Path(__file__).resolve().parents[1])
     config = root / 'runtime-config.json'
     if config.is_file():
@@ -48,8 +48,14 @@ def missing_model_files(root):
     return [name for name in files if not (Path(root) / name).is_file()]
 
 
+def public_build():
+    return hasattr(sys, "_MEIPASS") and (Path(sys._MEIPASS) / "public-edition.txt").exists()
+
+
 def data_dir():
     local = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "MeetingTranslator"
+    if public_build():
+        return local / "Profiles"
     project = Path(__file__).resolve().parents[1] / ".bench"
     if not getattr(sys, "frozen", False) and (project / "practice-library.json").exists():
         return project

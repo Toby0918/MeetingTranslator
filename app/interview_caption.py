@@ -37,7 +37,7 @@ from interview_match import Matcher, Result, clean, read_cards
 from interview_motion import Tween, blend
 from interview_questions import InterviewFlow, QuestionStream, intent
 from interview_translation import translate_interview
-from runtime import data_dir
+from runtime import data_dir, public_build
 from quick_caption import ROOT, QuickModels, Window
 from practice_deck import PracticeDeck, normalize as normalize_question
 from practice_library import Library, PracticeQuestions, latest_take, requires_generation
@@ -184,7 +184,7 @@ class InterviewWindow(Window):
         root.configure(bg=BG)
         self.pin = tk.BooleanVar()
         self.frozen = tk.BooleanVar()
-        self.auto = tk.BooleanVar(value=True)
+        self.auto = tk.BooleanVar(value=not public_build())
         self.deep = tk.BooleanVar(value=False)
         self.show_zh = tk.BooleanVar(value=True)
         self.status = tk.StringVar(value="准备就绪")
@@ -411,6 +411,8 @@ class InterviewWindow(Window):
         symbol(ref, "book", px(18), MUTED).pack(side="left", padx=(0, px(7)))
         label(ref, textvariable=self.sources, size=10).pack(side="left")
         if self.library:
+            from personal_profile import editor
+            button(ref, "我的资料", lambda: editor(self)).pack(side="right", padx=(6, 0))
             button(ref, "添加题目", self.add_practice).pack(side="right", padx=(6, 0))
             self.alt_btn = button(ref, "换个回答", self.next_variant)
         self.answer = tk.Text(
@@ -681,7 +683,8 @@ class InterviewWindow(Window):
             self.split.paneconfigure(self.top_panel, height=px(94 if question or body else 184))
         self.welcome.place_forget()
         if title == "等待提问" and not self.session:
-            self.welcome_title.set(self.practice_title() if self.deck else "面试字幕与短答")
+            self.welcome_title.set("点击「我的资料」导入简历" if self.deck and not self.profile
+                                   else self.practice_title() if self.deck else "面试字幕与短答")
             self.welcome.place(relx=.5, rely=.46, anchor="center")
         self.ai_points = points
         self.current = n
@@ -883,7 +886,8 @@ class InterviewWindow(Window):
             if PRIVATE.search(text):
                 self.show("请核对问题", "", "", "请勿输入敏感资料。")
                 return
-            unnamed = self.library and self.deck.role == "all" and self.deck.company_prompt(text)
+            unnamed = (self.library and len(self.library.roles) > 2 and self.deck.role == "all"
+                       and not (self.profile or {}).get("personal") and self.deck.company_prompt(text))
             generic_motivation = (unnamed and self.auto.get() and self.profile
                                   and re.search(r"\bthis (?:internship|role|position)\b", normalize_question(text))
                                   and normalize_question(text).startswith("why "))
@@ -903,13 +907,13 @@ class InterviewWindow(Window):
                 result = Result()
             if not result.choices:
                 if not self.auto.get():
-                    self.show("未匹配", text, "", "可在设置中开启「智能补答 · OpenAI」。")
+                    self.show("未匹配", text, "", "需要 AI 回答时，请在设置开启「智能补答 · OpenAI」。")
                 elif not safe_practice_question(text):
                     self.show("未发送", text, "", "请使用完整英文问题，敏感细节和个人承诺请自行核实。")
                 elif not dedicated_key():
                     self.show("未配置 OpenAI", text, "", "请在会议翻译中选择 OpenAI 并设置密钥。")
                 elif not self.profile:
-                    self.show("缺少经历资料", text, "", "请检查本机简历和面试事实文件。")
+                    self.show("缺少经历资料", text, "", "点击「我的资料」导入简历，补充经历并保存。")
                 else:
                     self.ai_active = True
                     self.show("整理回答中", text, "", "OpenAI · 同话题追问" if follow else "OpenAI · 问题和相关经历摘要")

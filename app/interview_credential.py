@@ -2,7 +2,7 @@
 
 import re
 import os
-from runtime import data_dir
+from runtime import data_dir, public_build
 from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -58,6 +58,8 @@ def set_session_key(value):
 def dedicated_key():
     if _session_key:
         return _session_key
+    if public_build():
+        return os.environ.get("OPENAI_API_KEY", "").strip()
     try:
         target = Path(BOOK.read_text(encoding="utf-8-sig").strip())
         if target.is_absolute() and target.suffix.lower() == ".xlsx":

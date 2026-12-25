@@ -11,13 +11,17 @@ from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT / 'app'))
-from runtime import MARIAN_FILES, resolve_model_root, missing_model_files
+from runtime import MODEL_FILES, MARIAN_FILES, resolve_model_root, missing_model_files
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--models', type=Path, default=resolve_model_root())
+    parser.add_argument('--personal', action='store_true', help='Use local Marian model and personal data directory')
+    parser.add_argument('--output', type=Path, default=PROJECT / 'dist')
     args = parser.parse_args()
+    args.output = args.output.resolve()
+    args.models = args.models.resolve()
     missing = missing_model_files(args.models)
     if missing:
         raise SystemExit('Missing model files: ' + ', '.join(missing))
@@ -25,14 +29,17 @@ def main():
         raise SystemExit('Build this distribution on Windows x64.')
     command = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean',
                '--onefile', '--windowed', '--icon', str(PROJECT / 'app/MeetingTranslator.ico'), '--name', 'MeetingTranslator',
-               '--paths', str(PROJECT / 'app'), '--distpath', str(PROJECT / 'dist'),
+               '--paths', str(PROJECT / 'app'), '--distpath', str(args.output),
                '--workpath', str(PROJECT / 'build'), '--specpath', str(PROJECT / 'build'),
                '--exclude-module', 'yt_dlp', '--exclude-module', 'jiwer',
                '--exclude-module', 'pytest', '--exclude-module', 'setuptools',
                '--exclude-module', 'pip']
     for package in ('faster_whisper', 'ctranslate2', 'sentencepiece', 'pyaudiowpatch', 'tokenizers'):
         command += ['--collect-all', package]
-    for item in (*MARIAN_FILES, 'whisper-small.en/vocabulary.txt'):
+    assets = MARIAN_FILES if args.personal else MODEL_FILES + (
+        'translation/translate-en_zh-1_9/model/shared_vocabulary.json',
+        'translation/translate-en_zh-1_9/README.md')
+    for item in (*assets, 'whisper-small.en/vocabulary.txt'):
         source = args.models / item
         if not source.is_file():
             raise SystemExit(f'Missing release asset {item}')
@@ -40,12 +47,14 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         bundle = Path(folder)
         collect_notices(bundle)
+        if not args.personal:
+            (bundle / 'public-edition.txt').write_text('1', encoding='ascii')
         command += ['--add-data', f'{bundle};.', str(PROJECT / 'app' / 'studio.py')]
         subprocess.run(command, cwd=PROJECT, check=True)
-    archive = PROJECT / 'dist' / 'MeetingTranslator.exe'
+    archive = args.output / 'MeetingTranslator.exe'
     with archive.open('rb') as handle:
         digest = hashlib.file_digest(handle, 'sha256').hexdigest()
-    (PROJECT / 'dist' / 'SHA256SUMS.txt').write_text(f'{digest}  {archive.name}\n', encoding='utf-8')
+    (args.output / 'SHA256SUMS.txt').write_text(f'{digest}  {archive.name}\n', encoding='utf-8')
     print(json.dumps({'archive': str(archive), 'bytes': archive.stat().st_size, 'sha256': digest}))
 
 

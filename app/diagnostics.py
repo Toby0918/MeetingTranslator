@@ -27,7 +27,18 @@ def run_self_test(report_path, model_root=None, audio_path=None):
                     if studio.active != i or studio.pages[i].session:
                         raise RuntimeError("Workspace failed")
                 report['workspaces'] = list(TABS)
-                report['cards'] = len(studio.pages[2].cards)
+                assistant = studio.pages[2]
+                report['cards'] = len(assistant.cards)
+                report['profile_loaded'] = bool(assistant.profile)
+                report['automatic_ai'] = assistant.auto.get()
+                from personal_profile import editor
+                editor(assistant)
+                dialog = window.grab_current()
+                report['profile_editor'] = dialog.title()
+                dialog.destroy()
+                from pypdf import PdfReader
+                from quick_caption import QuickModels
+                report['preview_translation'] = QuickModels(root).translate("Thank you.")
                 window.update()
                 report['gui_created'] = True
                 report['default_mode'] = 'offline' if application.mode.current() == 1 else 'cloud'

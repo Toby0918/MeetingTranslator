@@ -6,16 +6,18 @@ from pathlib import Path
 from PyInstaller.archive.readers import CArchiveReader
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
-from runtime import MARIAN_FILES
+from runtime import MODEL_FILES
 
 archive = CArchiveReader(sys.argv[1])
 names = {name.replace("\\", "/").lower() for name in archive.toc}
-for model in MARIAN_FILES:
+if "public-edition.txt" not in names or any("meeting-en_zh" in n for n in names):
+    raise SystemExit("Expected isolated public edition and generic translation model")
+for model in MODEL_FILES:
     if "models/" + model not in names:
         raise SystemExit("Missing bundled model")
 for name in names:
     if (name.endswith((".xlsx", ".jsonl", ".gguf", ".wav", ".env"))
-            or any(x in name for x in (".bench/", "runtime-config", "settings.json",
+            or any(x in name for x in ("my-profile.json", ".bench/", "runtime-config", "settings.json",
                                         "practice-", "-path.txt", "key-source", "interview-facts"))):
         raise SystemExit("Unexpected local data in archive")
 def scan(data):

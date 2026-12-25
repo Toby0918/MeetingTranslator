@@ -20,12 +20,12 @@ jobs:
         run: python -m pip install -r requirements-build.txt
       - name: Test without a microphone
         run: python -X utf8 run_tests.py
-      - name: Restore verified v1.1 speech and translation assets
+      - name: Restore verified v1.0 speech and translation assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v1.1.0 --pattern '*.zip' --output previous.zip
-          if ((Get-FileHash previous.zip).Hash -ne '1f764759a7a01cad92fd233b9296a2c823b5db257b7a609748b83300333625f2') { throw 'Unexpected model archive' }
+          gh release download v1.0.0 --pattern '*.zip' --output previous.zip
+          if ((Get-FileHash previous.zip).Hash -ne 'b287bf23e936a499d45e27241b99cc28c6df539e7cf8058b9724c89008bee9a3') { throw 'Unexpected model archive' }
           Expand-Archive previous.zip previous
       - name: Build and check standalone program
         run: |
@@ -36,7 +36,7 @@ jobs:
           $p = Start-Process dist/MeetingTranslator.exe -ArgumentList '--self-test report.json' -PassThru
           if (!$p.WaitForExit(180000) -or $p.ExitCode -ne 0) { throw 'Executable check failed' }
           $report = Get-Content report.json -Raw | ConvertFrom-Json
-          if (!$report.passed -or $report.capture_started -or $report.cards -ne 1 -or $report.default_mode -ne 'offline') { throw 'Unexpected user configuration' }
+          if (!$report.passed -or $report.capture_started -or $report.profile_loaded -or $report.automatic_ai -or !$report.profile_editor -or !$report.preview_translation -or $report.cards -ne 1 -or $report.default_mode -ne 'offline') { throw 'Unexpected user configuration' }
       - uses: actions/upload-artifact@v4
         with:
           name: standalone
@@ -59,4 +59,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum -c SHA256SUMS.txt
-          gh release create v1.2.0 MeetingTranslator.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "MeetingTranslator 1.2.0 · Windows x64" --notes "单文件 EXE，内含会议翻译、低延迟字幕和面试助手。自备 OpenAI 或 DeepSeek 密钥，也可离线翻译。"
+          gh release create v1.2.0 MeetingTranslator.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "MeetingTranslator 1.2.0 · Windows x64" --notes "单文件 EXE，内含会议翻译、低延迟字幕和面试助手。在「我的资料」导入自己的简历并补充经历。自备 OpenAI 或 DeepSeek 密钥，也可离线翻译。"

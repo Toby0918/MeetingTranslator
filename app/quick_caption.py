@@ -67,9 +67,14 @@ class QuickModels(Models):
 
             folder = translation_directory(self.root)
             sp = sentencepiece.SentencePieceProcessor
-            self.sp = sp(model_proto=(folder / "source.spm").read_bytes())
-            self.target_sp = sp(model_proto=(folder / "target.spm").read_bytes())
-            self.source_prefix, self.source_suffix = [">>cmn_Hans<<"], ["</s>"]
+            if (folder / "source.spm").is_file():
+                self.sp = sp(model_proto=(folder / "source.spm").read_bytes())
+                self.target_sp = sp(model_proto=(folder / "target.spm").read_bytes())
+                self.source_prefix, self.source_suffix = [">>cmn_Hans<<"], ["</s>"]
+            else:
+                self.sp = self.target_sp = sp(model_proto=(folder / "sentencepiece.model").read_bytes())
+                self.source_prefix, self.source_suffix = [], []
+                folder = folder / "model"
             self.mt = ctranslate2.Translator(
                 str(folder), device="cpu", compute_type="int8", intra_threads=4
             )
