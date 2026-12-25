@@ -20,9 +20,14 @@ class TranslationError(Exception):
 
 
 class DeepSeekTranslator:
+    provider = 'DeepSeek'
+    endpoint = ENDPOINT
+    model = MODEL
+    options = {'thinking': {'type': 'disabled'}}
+
     def __init__(self, api_key, client=None):
         if not api_key or not api_key.strip():
-            raise TranslationError('尚未配置 DeepSeek API 密钥。')
+            raise TranslationError(f'尚未配置 {self.provider} API 密钥。')
         self._api_key = api_key.strip()
         self._client = client or httpx.Client(timeout=httpx.Timeout(8, connect=3), follow_redirects=False)
         self._owns_client = client is None
@@ -36,7 +41,7 @@ class DeepSeekTranslator:
             raise TranslationError(self._blocked)
         source_context = ' '.join(self._context)[-1400:]
         body = {
-            'model': MODEL,
+            'model': self.model,
             'messages': [
                 {'role': 'system', 'content': INSTRUCTION},
                 {'role': 'user', 'content': json.dumps({
@@ -44,7 +49,7 @@ class DeepSeekTranslator:
                     'current_source': text,
                 }, ensure_ascii=False)},
             ],
-            'thinking': {'type': 'disabled'},
+            **self.options,
             'temperature': 0.1,
             'max_tokens': 512,
             'stream': False,
@@ -52,21 +57,21 @@ class DeepSeekTranslator:
         # Preserve source continuity even when one translation request fails.
         self._context.append(text)
         try:
-            response = self._client.post(ENDPOINT, json=body,
+            response = self._client.post(self.endpoint, json=body,
                 headers={'Authorization': 'Bearer ' + self._api_key})
         except httpx.TimeoutException:
-            raise TranslationError('DeepSeek 请求超时，本句暂未翻译。') from None
+            raise TranslationError(f'{self.provider} 请求超时，本句暂未翻译。') from None
         except httpx.HTTPError:
-            raise TranslationError('无法连接 DeepSeek，本句暂未翻译。') from None
+            raise TranslationError(f'无法连接 {self.provider}，本句暂未翻译。') from None
         # Never surface provider response bodies or request headers to the GUI/log.
         messages = {
-            401: 'DeepSeek 密钥无效。请停止后重新配置。',
-            402: 'DeepSeek 账户余额不足。请停止后检查账户。',
-            403: 'DeepSeek 拒绝了此请求，请检查账户访问权限。',
-            429: 'DeepSeek 请求受限，本句暂未翻译。',
+            401: f'{self.provider} 密钥无效。请停止后重新配置。',
+            402: f'{self.provider} 账户余额不足。请停止后检查账户。',
+            403: f'{self.provider} 拒绝了此请求，请检查账户访问权限。',
+            429: f'{self.provider} 请求受限，本句暂未翻译。',
         }
         if response.status_code != 200:
-            message = messages.get(response.status_code, f'DeepSeek 服务错误（HTTP {response.status_code}）。')
+            message = messages.get(response.status_code, f'{self.provider} 服务错误（HTTP {response.status_code}）。')
             if response.status_code in (401, 402, 403):
                 self._blocked = message
             raise TranslationError(message)
@@ -78,7 +83,7 @@ class DeepSeekTranslator:
             if choice.get('finish_reason') != 'stop' or not isinstance(value, str) or not value.strip():
                 raise ValueError()
         except (ValueError, KeyError, IndexError, TypeError):
-            raise TranslationError('DeepSeek 未返回完整译文，本句请查看英文原文。') from None
+            raise TranslationError(f'{self.provider} 未返回完整译文，本句请查看英文原文。') from None
         return value.strip()
 
     def close(self):
@@ -86,4 +91,11 @@ class DeepSeekTranslator:
             self._client.close()
 
     def __repr__(self):
-        return '<DeepSeekTranslator credential=redacted>'
+        return f'<{self.provider}Translator credential=redacted>'
+
+
+class OpenAITranslator(DeepSeekTranslator):
+    provider = 'OpenAI'
+    endpoint = 'https://api.openai.com/v1/chat/completions'
+    model = 'gpt-4.1-mini'
+    options = {'store': False}

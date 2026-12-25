@@ -1,9 +1,10 @@
 """Portable assets are resolved relative to the executable, never a user's PC."""
 import json
+import os
 import sys
 from pathlib import Path
 
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 MODEL_FILES = (
     'whisper-small.en/model.bin',
     'whisper-small.en/config.json',
@@ -26,6 +27,8 @@ def translation_directory(root):
 
 def resolve_model_root(executable=None, frozen=None, project_root=None):
     frozen = getattr(sys, 'frozen', False) if frozen is None else frozen
+    if frozen and executable is None and hasattr(sys, '_MEIPASS'):
+        return Path(sys._MEIPASS) / 'models'
     if frozen:
         return Path(executable or sys.executable).resolve().parent / 'models'
     root = Path(project_root or Path(__file__).resolve().parents[1])
@@ -43,3 +46,11 @@ def resolve_model_root(executable=None, frozen=None, project_root=None):
 def missing_model_files(root):
     files = MARIAN_FILES if translation_directory(root).name == 'meeting-en_zh-v1_1' else MODEL_FILES
     return [name for name in files if not (Path(root) / name).is_file()]
+
+
+def data_dir():
+    local = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "MeetingTranslator"
+    project = Path(__file__).resolve().parents[1] / ".bench"
+    if not getattr(sys, "frozen", False) and (project / "practice-library.json").exists():
+        return project
+    return local

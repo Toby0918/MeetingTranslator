@@ -2,14 +2,16 @@ from __future__ import annotations
 import os
 os.environ['HF_HUB_OFFLINE'] = '1'
 os.environ['HF_HUB_DISABLE_TELEMETRY'] = '1'
-import json
 import queue
 import sys
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from core import Models, Session, export_text, list_sources
-from deepseek_translation import DeepSeekTranslator
+from deepseek_translation import DeepSeekTranslator, OpenAITranslator
+from interview_credential import dedicated_key, set_session_key
+
+MODES = ('OpenAI 翻译', '本地翻译（免费）', 'DeepSeek 翻译')
 from credentials import CredentialError, load_api_key
 from runtime import VERSION, resolve_model_root, missing_model_files
 
@@ -19,9 +21,10 @@ BG, PANEL, INK, MUTED, ACCENT = '#101827', '#182438', '#edf4ff', '#9bacbf', '#66
 class App:
     def __init__(self, root):
         self.root = root
-        root.title(f'会议翻译 {VERSION} · 英语 → 中文')
-        root.geometry('1000x810')
-        root.minsize(780, 660)
+        if root is root.winfo_toplevel():
+            root.title(f'会议翻译 {VERSION} · 英语 → 中文')
+            root.geometry('1000x810')
+            root.minsize(780, 660)
         root.configure(bg=BG)
         self.events = queue.Queue()
         self.session = None
@@ -40,6 +43,13 @@ class App:
         self.models = Models(resolve_model_root())
         self.status = tk.StringVar(value='准备就绪 · 点击开始后才采集声音')
         self.warning = tk.StringVar(value=credential_error or '选中与会议软件相同的耳机或扬声器。')
+        self.build_ui(root)
+        self.refresh()
+        if root is root.winfo_toplevel():
+            root.protocol('WM_DELETE_WINDOW', self.close)
+        root.after(80, self.poll)
+
+    def build_ui(self, root):
         style = ttk.Style()
         style.theme_use('clam')
         style.configure('TButton', font=('Microsoft YaHei UI', 11), padding=(15, 10))
@@ -48,7 +58,7 @@ class App:
         page = tk.Frame(root, bg=BG, padx=28, pady=24)
         page.pack(fill='both', expand=True)
         tk.Label(page, text='听懂每一句', font=('Microsoft YaHei UI', 27, 'bold'), bg=BG, fg=INK).pack(anchor='w')
-        tk.Label(page, text='会议实时字幕  /  EN → 中文  /  本地识别 · 可选 DeepSeek 翻译',
+        tk.Label(page, text='会议实时字幕  /  EN → 中文  /  本地识别 · 可选云端 翻译',
                  font=('Microsoft YaHei UI', 11), bg=BG, fg=MUTED).pack(anchor='w', pady=(3, 20))
         controls = tk.Frame(page, bg=BG)
         controls.pack(fill='x')
@@ -72,8 +82,8 @@ class App:
         mode_row = tk.Frame(controls, bg=BG)
         mode_row.pack(fill='x', pady=(0, 10))
         self.mode = ttk.Combobox(mode_row, state='readonly', width=25,
-                                values=['DeepSeek 增强翻译', '本地翻译（免费）'])
-        self.mode.current(1)
+                                values=MODES)
+        self.mode.current(0 if dedicated_key() else 1)
         self.mode.pack(side='left', padx=(0, 8))
         self.key_button = ttk.Button(mode_row, text='设置 API 密钥', command=self.configure_key)
         self.key_button.pack(side='left')
@@ -111,9 +121,6 @@ class App:
         self.placeholder()
         tk.Label(page, text='停顿后显示译文；连续讲话最多 12 秒分段。仅手动导出时保存文字，不保存音频。',
                  bg=BG, fg=MUTED, font=('Microsoft YaHei UI', 9)).pack(anchor='w', pady=(12, 0))
-        self.refresh()
-        root.protocol('WM_DELETE_WINDOW', self.close)
-        root.after(80, self.poll)
 
     def placeholder(self):
         self.text.configure(state='normal')
@@ -162,14 +169,16 @@ class App:
         if self.session or not self.device.get():
             return
         if missing_model_files(self.models.root):
-            self.warning.set('本地模型不完整。请完整解压下载包，保留 models 文件夹后重新打开。')
+            self.warning.set('本地模型不完整。请重新下载完整程序或检查本地模型目录。')
             return
         translator = None
-        if self.mode.current() == 0:
-            if not self.api_key:
+        if self.mode.current() != 1:
+            cloud = self.mode.current() == 0
+            key = dedicated_key() if cloud else self.api_key
+            if not key:
                 self.warning.set('请先点击“设置 API 密钥”，或选择本地翻译。')
                 return
-            translator = DeepSeekTranslator(self.api_key)
+            translator = OpenAITranslator(key) if cloud else DeepSeekTranslator(key)
         self.generation += 1
         generation = self.generation
         self.session = Session(self.models, self.device.get(),
@@ -189,17 +198,26 @@ class App:
         self.session.start()
 
     def update_mode_hint(self):
-        if self.mode.current() == 0:
-            self.privacy.set('文字发送至 DeepSeek · API 单独计费' + (' · 已配置' if self.api_key else ' · 未配置'))
-        else:
+        index = self.mode.current()
+        if index == 1:
             self.privacy.set('音频与文字均在本机处理')
+        else:
+            name = 'OpenAI' if index == 0 else 'DeepSeek'
+            key = dedicated_key() if index == 0 else self.api_key
+            self.privacy.set(f'文字发送至 {name} · API 单独计费' + (' · 已配置' if key else ' · 未配置'))
+        self.key_button.configure(state='disabled' if index == 1 else 'normal')
 
     def configure_key(self):
-        value = simpledialog.askstring('DeepSeek API 密钥',
-            '请在此输入密钥（无需发到聊天）。\n仅保留在本次程序内存中，关闭后清除。',
+        index = self.mode.current()
+        name = 'OpenAI' if index == 0 else 'DeepSeek'
+        value = simpledialog.askstring(name + ' API 密钥',
+            '仅本次运行有效。OpenAI 密钥由会议翻译和面试助手共用。',
             parent=self.root, show='•')
         if value and value.strip():
-            self.api_key = value.strip()
+            if index == 0:
+                set_session_key(value)
+            else:
+                self.api_key = value.strip()
             self.update_mode_hint()
 
     def stop(self):
@@ -249,7 +267,7 @@ class App:
                 self.device.configure(state='readonly')
                 self.input_source.configure(state='readonly')
                 self.mode.configure(state='readonly')
-                self.key_button.configure(state='normal')
+                self.update_mode_hint()
                 self.stop_button.configure(state='disabled')
         if self.closing and self.session is None:
             self.root.destroy()

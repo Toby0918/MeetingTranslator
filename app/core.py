@@ -218,7 +218,7 @@ class Session:
         if self.stop_event.is_set():
             return
         if text:
-            source = 'DeepSeek' if self.translator else '本地翻译'
+            source = getattr(self.translator, 'provider', 'DeepSeek') if self.translator else '本地翻译'
             try:
                 translated = self.translator.translate(text, self.stop_event) if self.translator else self.models.translate(text)
             except TranslationError as exc:
@@ -302,7 +302,7 @@ class Session:
                 stream = p.open(format=pa.paFloat32, channels=channels, rate=rate, input=True,
                                 input_device_index=device['index'], frames_per_buffer=rate // 10,
                                 stream_callback=callback)
-                mode = 'DeepSeek 翻译' if self.translator else '本地翻译'
+                mode = getattr(self.translator, 'provider', 'DeepSeek') + ' 翻译' if self.translator else '本地翻译'
                 self.emit('status', f'正在监听 · {self.audio_source} · 英语 → 中文 · {mode}')
                 last_frame = time.monotonic()
                 waiting_for_audio = False

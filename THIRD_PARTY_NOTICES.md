@@ -1,7 +1,7 @@
 # Third-party notices
 
 This Windows distribution contains an embedded Python runtime, local speech recognition,
-offline translation models and their runtime dependencies. The accompanying `licenses/`
+offline translation models and their runtime dependencies. The embedded `licenses/`
 directory contains license texts and notices collected from the exact build environment.
 
 Whisper small.en was created by OpenAI and converted to CTranslate2 by SYSTRAN.

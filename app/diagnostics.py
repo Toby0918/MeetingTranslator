@@ -15,12 +15,19 @@ def run_self_test(report_path, model_root=None, audio_path=None):
     if not report['missing_models']:
         try:
             from core import Models, list_sources
-            from app import App
+            from studio import Studio, TABS
             import tkinter as tk
             window = tk.Tk()
             window.withdraw()
             try:
-                application = App(window)
+                studio = Studio(window, ["--self-test"])
+                application = studio.pages[0]
+                for i in range(len(TABS)):
+                    studio.select(i)
+                    if studio.active != i or studio.pages[i].session:
+                        raise RuntimeError("Workspace failed")
+                report['workspaces'] = list(TABS)
+                report['cards'] = len(studio.pages[2].cards)
                 window.update()
                 report['gui_created'] = True
                 report['default_mode'] = 'offline' if application.mode.current() == 1 else 'cloud'
@@ -41,7 +48,7 @@ def run_self_test(report_path, model_root=None, audio_path=None):
                 report['audio_seconds'] = len(audio) / 16000
                 report['recognized'] = models.recognize(audio)
                 report['audio_translation'] = models.translate(report['recognized'])
-            report['passed'] = bool(report['offline_translation']) and report['default_mode'] == 'offline' \
+            report['passed'] = bool(report['offline_translation']) \
                 and not report['capture_started'] and (not audio_path or bool(report.get('recognized')))
         except Exception as exc:
             # No provider calls, headers or credentials are part of this test.
